@@ -1,0 +1,47 @@
+name: Deployment Risk Analysis
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+
+jobs:
+  analyze-risk:
+    runs-on: ubuntu-latest
+    
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v3
+        with:
+          fetch-depth: 0
+      
+      - name: Get changed files
+        id: changed-files
+        run: |
+          FILES_CHANGED=$(git diff --name-only ${{ github.event.pull_request.base.sha }} ${{ github.event.pull_request.head.sha }} | wc -l)
+          echo "files_changed=$FILES_CHANGED" >> $GITHUB_OUTPUT
+      
+      - name: Trigger Risk Analysis
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          SERVICE_NAME: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          FILES_CHANGED: ${{ steps.changed-files.outputs.files_changed }}
+          COMMIT_SHA: ${{ github.event.pull_request.head.sha }}
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          PR_AUTHOR: ${{ github.event.pull_request.user.login }}
+        run: |
+          echo "🔍 Triggering deployment risk analysis..."
+          echo "Service: ${SERVICE_NAME##*/}"
+          echo "PR: #$PR_NUMBER"
+          echo "Files Changed: $FILES_CHANGED"
+          
+          # Call the central analyzer repository workflow
+          gh workflow run analyze-deployment-risk.yml \
+            --repo ajithak2202/deployment-risk-analyzer \
+            -f service_name="${SERVICE_NAME##*/}" \
+            -f pr_number="$PR_NUMBER" \
+            -f files_changed="$FILES_CHANGED" \
+            -f commit_sha="$COMMIT_SHA" \
+            -f pr_title="$PR_TITLE" \
+            -f pr_author="$PR_AUTHOR" \
+            -f repository="$SERVICE_NAME" || echo "⚠️ Central analyzer not available yet"
